@@ -31,6 +31,8 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test
+      - name: Migration, grants and RLS tests (offline Postgres)
+        run: npm run test:migrations
       - name: Typecheck the Edge Function (Deno)
         run: deno check --no-lock --config supabase/functions/extract-tasks/deno.json supabase/functions/extract-tasks/index.ts
       - name: Expo dependency and config health
