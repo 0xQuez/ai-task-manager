@@ -6,10 +6,14 @@ A mobile task manager (Expo + TypeScript + Supabase) that can turn free-form tex
 
 - **Auth:** email sign-up and sign-in, with the session persisted (AsyncStorage on native, localStorage on web) and refreshed automatically.
 - **Tasks:** create, edit, complete, and delete.
-  - The list keeps active tasks on top and groups done tasks under a collapsible **Completed (N)** header (collapsed by default, hidden when empty). Swipe a row left (touch, or mouse drag on web) to reveal a red Delete button; only one row opens at a time. Keyboard users can focus a row and press Delete, and screen readers get a delete action. Delete on the edit screen still works. Deletes are optimistic and roll back with an error banner if they fail.
+  - The list keeps active tasks on top and groups done tasks under a collapsible **Completed (N)** header (collapsed by default, hidden when empty). Swipe a row left (touch, or mouse drag on web) to reveal a Delete button; only one row opens at a time. Keyboard users can focus a row and press Delete, and screen readers get a delete action. Delete on the edit screen still works. Deletes are optimistic and roll back with an error banner if they fail.
 - Each task has a title, description, status (`todo`, `in_progress`, `done`), priority (`low`, `medium`, `high`), and an optional deadline.
 - **Adding tasks:** one **New task** button opens a capture screen with a large text field. Type what you need to do (or dictate it with your device's own keyboard dictation) and press **Done**. The AI extracts the tasks, then you review them: tap a draft to open it in the full task form (title, description, status, priority, deadline), remove the ones you don't want, and **Save all**.
 - **Security:** Postgres Row Level Security on every operation. The LLM key lives only in a Supabase Edge Function secret.
+
+## Design system
+
+The UI follows a "late-night notebook" concept: a warm near-black background with a faint ordered-dither texture (an 8×8 Bayer tile, `assets/dither-bayer.png`), and one pastel-yellow accent for the next action and completed work. All color, radius, and font tokens live in `src/theme.ts`. The dither is a single fixed, non-interactive layer rendered once behind every screen in `src/app/_layout.tsx`, never on cards, inputs, buttons, chips, the header, or banners. Priority is shown as tinted chips (color plus the word), unchecked checkboxes use the stronger `borderStrong` outline, and destructive actions stay quiet: the swipe Delete action is a tinted danger surface with a vector trash icon, and "Delete task" on the edit screen is an outlined danger button. The theme is dark only. On web, `src/app/+html.tsx` and the Pages workflow set the page background and theme color to the dark background.
 
 ## Architecture
 

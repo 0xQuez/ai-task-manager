@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Banner, Button, colors, Screen, styles } from "../../components/ui";
+import { Banner, Button, colors, PriorityChip, Screen, styles } from "../../components/ui";
 import { useDrafts } from "../../lib/drafts";
 import { useCreateTasks } from "../../lib/tasks";
 
@@ -36,14 +36,23 @@ export default function Review() {
               onPress={() => router.push({ pathname: "/draft/[draftId]", params: { draftId: d.key } })}
             >
               <Text style={{ fontSize: 16, fontWeight: "600", color: colors.text }}>{d.title}</Text>
-              <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
-                <Text style={{ color: colors[d.priority], fontWeight: "600", textTransform: "capitalize" }}>{d.priority}</Text>
+              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <PriorityChip priority={d.priority} />
                 <Text style={styles.muted}>{d.deadline ? `due ${d.deadline}` : "no deadline"}</Text>
               </View>
               {d.description ? <Text style={styles.muted} numberOfLines={2}>{d.description}</Text> : null}
             </Pressable>
-            <Pressable role="button" aria-label={`Remove draft: ${d.title}`} onPress={() => removeDraft(d.key)} disabled={create.isPending} hitSlop={8}>
-              <Text style={styles.error}>Remove</Text>
+            <Pressable
+              role="button"
+              aria-label={`Remove draft: ${d.title}`}
+              onPress={() => removeDraft(d.key)}
+              disabled={create.isPending}
+              hitSlop={8}
+              style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}
+            >
+              {({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => (
+                <Text style={[styles.meta, (pressed || hovered) && { color: colors.danger }]}>Remove</Text>
+              )}
             </Pressable>
           </View>
         ))}

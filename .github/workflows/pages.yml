@@ -35,6 +35,12 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_BASE_URL: /ai-task-manager
         run: npx expo export -p web
+      - name: Dark page background and theme color
+        # web.output "single" ignores app/+html.tsx, so set the dark chrome in the exported HTML
+        # to avoid a white flash before the JS bundle sets it.
+        run: |
+          sed -i 's#</head>#<meta name="theme-color" content="\#0E0F0C"/><meta name="color-scheme" content="dark"/><style>html,body,\#root{background-color:\#0E0F0C;color:\#F2F0E6}</style></head>#' dist/index.html
+          grep -q 'theme-color' dist/index.html
       - name: SPA fallback for deep links and disable Jekyll
         run: |
           cp dist/index.html dist/404.html

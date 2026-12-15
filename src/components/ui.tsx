@@ -1,39 +1,76 @@
-import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { useState, type ReactNode } from "react";
+import {
+  ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View,
+  type StyleProp, type TextInputProps, type ViewStyle,
+} from "react-native";
+import { colors, radius } from "../theme";
 
-export const colors = {
-  bg: "#f6f7f9", card: "#ffffff", text: "#111827", muted: "#6b7280", border: "#e5e7eb",
-  primary: "#4f46e5", danger: "#dc2626", high: "#dc2626", medium: "#d97706", low: "#6b7280",
-};
+export { colors } from "../theme";
+
+/**
+ * The faint Bayer dither behind the app background. One fixed, non-interactive layer,
+ * rendered once at the root (see app/_layout.tsx). Never placed on cards, inputs, or buttons.
+ */
+export function DitherBackground() {
+  return (
+    <Image
+      source={require("../../assets/dither-bayer.png")}
+      resizeMode="repeat"
+      // Decorative: hidden from screen readers and never intercepts touches.
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      style={[StyleSheet.absoluteFill, s.dither, { pointerEvents: "none" }]}
+    />
+  );
+}
 
 export function Button({ title, onPress, disabled, loading, variant = "primary", testID }: {
   title: string; onPress: () => void; disabled?: boolean; loading?: boolean;
   variant?: "primary" | "secondary" | "danger"; testID?: string;
 }) {
   const off = disabled || loading;
+  // Disabled: a raised neutral fill with muted label, instead of a muddy faded yellow.
+  const labelColor = disabled && !loading ? colors.textMuted
+    : variant === "primary" ? colors.onAccent
+    : variant === "danger" ? colors.danger
+    : colors.text;
   return (
     <Pressable
       testID={testID}
       role="button"
       onPress={onPress}
       disabled={off}
-      style={[styles.button, styles[variant], off && styles.disabled]}
+      style={({ pressed }) => [
+        styles.button, styles[variant],
+        pressed && !off && (variant === "primary" ? styles.primaryPressed : styles.pressedNeutral),
+        disabled && !loading && styles.disabled,
+      ]}
     >
-      {loading ? <ActivityIndicator color={variant === "secondary" ? colors.text : "#fff"} /> : (
-        <Text style={[styles.buttonText, variant === "secondary" && { color: colors.text }]}>{title}</Text>
-      )}
+      {loading ? <ActivityIndicator color={labelColor} style={styles.spinner} /> : null}
+      <Text style={[styles.buttonText, { color: labelColor }]}>{title}</Text>
     </Pressable>
   );
 }
 
-export function Field({ label, error, ...props }: TextInputProps & { label: string; error?: string }) {
+export function Field({ label, error, style, onFocus, onBlur, ...props }: TextInputProps & { label: string; error?: string }) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 4 }}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
-        placeholderTextColor={colors.muted}
+        placeholderTextColor={colors.textFaint}
         {...props}
-        style={[styles.input, props.multiline && { minHeight: 90, textAlignVertical: "top" }, error && { borderColor: colors.danger }]}
+        onFocus={(e) => { setFocused(true); onFocus?.(e); }}
+        onBlur={(e) => { setFocused(false); onBlur?.(e); }}
+        style={[
+          styles.input,
+          props.multiline && { minHeight: 90, textAlignVertical: "top" },
+          focused && styles.inputFocused,
+          error && { borderColor: colors.danger },
+          style,
+        ]}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
@@ -48,8 +85,14 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
       <Text style={styles.label}>{label}</Text>
       <View style={styles.segment}>
         {options.map((o) => (
-          <Pressable key={o} onPress={() => onChange(o)} style={[styles.segmentItem, o === value && styles.segmentActive]}>
-            <Text style={[styles.segmentText, o === value && { color: "#fff" }]}>{o.replace("_", " ")}</Text>
+          <Pressable
+            key={o}
+            role="radio"
+            aria-checked={o === value}
+            onPress={() => onChange(o)}
+            style={[styles.segmentItem, o === value && styles.segmentActive]}
+          >
+            <Text style={[styles.segmentText, o === value && styles.segmentTextActive]}>{o.replace("_", " ")}</Text>
           </Pressable>
         ))}
       </View>
@@ -57,10 +100,40 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   );
 }
 
+/** Small tinted pill. Priority chips in the list and on review drafts use this. */
+export function Chip({ label, color, background, style }: {
+  label: string; color: string; background: string; style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.chip, { backgroundColor: background }, style]}>
+      <Text style={[styles.chipText, { color }]}>{label}</Text>
+    </View>
+  );
+}
+
+const PRIORITY_CHIP = {
+  high: { color: colors.high, background: colors.highBg },
+  medium: { color: colors.medium, background: colors.mediumBg },
+  low: { color: colors.low, background: colors.lowBg },
+} as const;
+
+export function PriorityChip({ priority }: { priority: keyof typeof PRIORITY_CHIP }) {
+  const c = PRIORITY_CHIP[priority];
+  // Capitalized label keeps the word, so priority is never color alone.
+  return <Chip label={priority[0].toUpperCase() + priority.slice(1)} color={c.color} background={c.background} />;
+}
+
+export function StatusChip({ status }: { status: string }) {
+  if (status === "in_progress") {
+    return <Chip label="in progress" color={colors.statusInProgress} background={colors.statusInProgressBg} />;
+  }
+  return <Text style={styles.meta}>{status.replace("_", " ")}</Text>;
+}
+
 export function Loading({ label }: { label?: string }) {
   return (
     <View style={styles.center}>
-      <ActivityIndicator size="large" color={colors.primary} />
+      <ActivityIndicator size="large" color={colors.accent} />
       {label ? <Text style={styles.muted}>{label}</Text> : null}
     </View>
   );
@@ -84,30 +157,62 @@ export function Banner({ message, onRetry }: { message: string; onRetry?: () => 
   );
 }
 
+/** Screen content column. The background and dither come from the root layout, so both show through. */
 export function Screen({ children }: { children: ReactNode }) {
   return <View style={styles.screen}>{children}</View>;
 }
 
+const webFont = Platform.OS === "web" ? ({ fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif' } as const) : null;
+
+const s = StyleSheet.create({
+  dither: Platform.select({ web: { imageRendering: "pixelated" } as object, default: {} }),
+});
+
 export const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg, padding: 16, gap: 12, width: "100%", maxWidth: 720, alignSelf: "center" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
-  card: { backgroundColor: colors.card, borderRadius: 10, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 10 },
-  button: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8, alignItems: "center", justifyContent: "center", minHeight: 44 },
-  primary: { backgroundColor: colors.primary },
-  secondary: { backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border },
-  danger: { backgroundColor: colors.danger },
-  disabled: { opacity: 0.5 },
-  buttonText: { color: "#fff", fontWeight: "600" },
-  label: { fontSize: 13, fontWeight: "600", color: colors.muted },
-  input: { backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, fontSize: 16, color: colors.text },
-  error: { color: colors.danger },
-  muted: { color: colors.muted },
-  hint: { color: colors.muted, fontSize: 13, marginTop: -4 },
-  link: { color: colors.primary, fontWeight: "600" },
-  title: { fontSize: 24, fontWeight: "700", color: colors.text },
+  screen: { flex: 1, backgroundColor: "transparent", padding: 16, gap: 12, width: "100%", maxWidth: 720, alignSelf: "center" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24, backgroundColor: "transparent" },
+  card: {
+    backgroundColor: colors.card, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border,
+    paddingVertical: 12, paddingHorizontal: 14, gap: 10,
+  },
+  button: {
+    flexDirection: "row", gap: 8, paddingVertical: 12, paddingHorizontal: 16, borderRadius: radius.control,
+    alignItems: "center", justifyContent: "center", minHeight: 48,
+  },
+  primary: { backgroundColor: colors.accent },
+  primaryPressed: { backgroundColor: colors.accentPressed },
+  pressedNeutral: { backgroundColor: colors.surfaceRaised },
+  secondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong },
+  // Quieter than Save: no solid red block, just a danger outline and label.
+  danger: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.dangerBorder },
+  disabled: { backgroundColor: colors.surfaceRaised, borderColor: colors.border },
+  buttonText: { fontWeight: "600", fontSize: 16, ...webFont },
+  spinner: { marginRight: 0 },
+  label: { fontSize: 13, fontWeight: "600", color: colors.muted, ...webFont },
+  input: {
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.control,
+    padding: 12, fontSize: 16, color: colors.text, ...webFont,
+  },
+  // Accent focus border; on web also replace the browser's default (near-white) focus outline.
+  inputFocused: { borderColor: colors.accent, ...Platform.select({ web: { outlineColor: colors.accent, outlineWidth: 1, outlineStyle: "solid" } as object, default: {} }) },
+  error: { color: colors.danger, ...webFont },
+  muted: { color: colors.muted, ...webFont },
+  meta: { color: colors.muted, fontSize: 13, fontWeight: "500", ...webFont },
+  hint: { color: colors.muted, fontSize: 13, marginTop: -4, ...webFont },
+  link: { color: colors.accent, fontWeight: "600", ...webFont },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: "700", color: colors.text, ...webFont },
   segment: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
-  segmentItem: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: "#fff" },
-  segmentActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  segmentText: { color: colors.text, textTransform: "capitalize" },
-  banner: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 8, backgroundColor: "#fef2f2", borderWidth: 1, borderColor: "#fecaca" },
+  segmentItem: {
+    paddingVertical: 8, paddingHorizontal: 14, minHeight: 40, justifyContent: "center",
+    borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+  },
+  segmentActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  segmentText: { color: colors.textMuted, textTransform: "capitalize", fontWeight: "500", ...webFont },
+  segmentTextActive: { color: colors.onAccent, fontWeight: "600" },
+  chip: { borderRadius: radius.chip, paddingVertical: 2, paddingHorizontal: 8, alignSelf: "flex-start" },
+  chipText: { fontSize: 12, fontWeight: "600", ...webFont },
+  banner: {
+    flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: radius.control,
+    backgroundColor: colors.dangerSurface, borderWidth: 1, borderColor: colors.dangerBorderSoft,
+  },
 });

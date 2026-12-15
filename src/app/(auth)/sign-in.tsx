@@ -30,7 +30,7 @@ export default function SignIn() {
 
   return (
     <Screen>
-      <View style={{ flex: 1, justifyContent: "center", gap: 14 }}>
+      <View style={{ flex: 1, justifyContent: "flex-start", paddingTop: 48, gap: 14 }}>
         <Text style={styles.title}>Sign in</Text>
         <Text style={styles.muted}>AI Task Manager</Text>
         {error ? <Banner message={error} /> : null}

@@ -55,5 +55,5 @@ export default function Capture() {
 }
 
 const s = StyleSheet.create({
-  field: { minHeight: 220 },
+  field: { minHeight: 220, borderRadius: 12 },
 });

@@ -1,9 +1,13 @@
+import Feather from "@expo/vector-icons/Feather";
 import { Link } from "expo-router";
-import { useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, type RefObject } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import { GestureDetector, usePanGesture, useTapGesture } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import type { Task } from "../lib/tasks";
-import { colors, styles } from "./ui";
+import { colors, radius } from "../theme";
+import { PriorityChip, StatusChip, styles } from "./ui";
 
 /**
  * Web: react-native-web renders Link as an <a>, and it drops a draggable prop, so set the
@@ -13,8 +17,97 @@ const disableNativeLinkDrag = (node: unknown) => {
   if (Platform.OS === "web" && node instanceof HTMLElement) node.setAttribute("draggable", "false");
 };
 
-/** Width of the red delete action revealed by swiping left. */
+/** Width of the delete action revealed by swiping left, plus its 8px gap from the row. */
 const ACTION_WIDTH = 84;
+const GAP = 8;
+const REVEAL = ACTION_WIDTH + GAP;
+
+/** Minimal handle so the list can close the row that is open. */
+export type SwipeRowHandle = { close: () => void };
+
+/**
+ * Swipe left to slide the Delete action in from the right, over the row. The row itself stays
+ * in place, so its checkbox and title never slide off (or get clipped by) the left edge.
+ */
+function SwipeReveal({ children, action, handle, onDragStart, onOpen, onClose }: {
+  children: React.ReactNode;
+  action: React.ReactNode;
+  handle: RefObject<SwipeRowHandle | null>;
+  onDragStart: () => void;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
+  // 0 = closed, 1 = open. Follows the finger while dragging.
+  const progress = useSharedValue(0);
+  const start = useSharedValue(0);
+  const open = useSharedValue(false);
+
+  const settle = useCallback((toOpen: boolean) => {
+    "worklet";
+    open.value = toOpen;
+    progress.value = withSpring(toOpen ? 1 : 0, { overshootClamping: true, damping: 20, stiffness: 200 });
+  }, [open, progress]);
+
+  useImperativeHandle(handle, () => ({
+    close: () => {
+      open.value = false;
+      progress.value = withSpring(0, { overshootClamping: true, damping: 20, stiffness: 200 });
+    },
+  }), [open, progress]);
+
+  const pan = usePanGesture({
+    activeOffsetX: [-12, 12],
+    onActivate: () => {
+      "worklet";
+      start.value = progress.value;
+      scheduleOnRN(onDragStart);
+    },
+    onUpdate: (e) => {
+      "worklet";
+      const next = start.value - e.translationX / REVEAL;
+      progress.value = Math.min(1, Math.max(0, next));
+    },
+    onDeactivate: (e) => {
+      "worklet";
+      // Open if past halfway, or on a quick left flick.
+      const toOpen = e.velocityX < -500 ? true : e.velocityX > 500 ? false : progress.value > 0.5;
+      settle(toOpen);
+      if (toOpen) scheduleOnRN(onOpen);
+      else scheduleOnRN(onClose);
+    },
+  });
+
+  // A tap on an open row closes it instead of following the link.
+  const tap = useTapGesture({
+    onActivate: () => {
+      "worklet";
+      if (open.value) {
+        settle(false);
+        scheduleOnRN(onClose);
+      }
+    },
+  });
+
+  const actionStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: (1 - progress.value) * REVEAL }],
+    pointerEvents: progress.value > 0.5 ? "auto" : "none",
+  }));
+  // Hide the right end of the row under the action as it slides in, so text doesn't show through.
+  const clipStyle = useAnimatedStyle(() => ({
+    paddingRight: progress.value * REVEAL,
+  }));
+
+  return (
+    <GestureDetector gesture={pan} touchAction="pan-y">
+      <View style={s.swipe}>
+        <GestureDetector gesture={tap} touchAction="pan-y">
+          <Animated.View style={clipStyle}>{children}</Animated.View>
+        </GestureDetector>
+        <Animated.View style={[s.actionSlot, actionStyle]}>{action}</Animated.View>
+      </View>
+    </GestureDetector>
+  );
+}
 
 /**
  * One task row: checkbox to complete, tap to edit, swipe left to reveal Delete.
@@ -24,10 +117,10 @@ export function TaskRow({ task, onToggle, onDelete, openRow }: {
   task: Task;
   onToggle: () => void;
   onDelete: () => void;
-  openRow: RefObject<SwipeableMethods | null>;
+  openRow: RefObject<SwipeRowHandle | null>;
 }) {
   const done = task.status === "done";
-  const swipeable = useRef<SwipeableMethods>(null);
+  const swipeable = useRef<SwipeRowHandle>(null);
   // Set once a horizontal drag starts, so the click the browser fires after a mouse drag
   // doesn't follow the row's link to the edit screen.
   const dragged = useRef(false);
@@ -71,77 +164,73 @@ export function TaskRow({ task, onToggle, onDelete, openRow }: {
   }, [openRow]);
 
   return (
-    <ReanimatedSwipeable
-      ref={swipeable}
-      testID={"swipe-" + task.id}
-      friction={1}
-      rightThreshold={ACTION_WIDTH / 2}
-      overshootRight={false}
-      containerStyle={s.swipe}
-      onSwipeableOpenStartDrag={dragStarted}
-      onSwipeableCloseStartDrag={dragStarted}
-      onSwipeableWillOpen={() => {
-        if (openRow.current && openRow.current !== swipeable.current) openRow.current.close();
-        openRow.current = swipeable.current;
-      }}
-      onSwipeableClose={() => closeIfOpen()}
-      renderRightActions={() => (
-        <Pressable
-          role="button"
-          aria-label={"Delete " + task.title}
-          testID={"delete-" + task.id}
-          onPress={deleteAndClose}
-          style={s.deleteAction}
-        >
-          <Text style={s.trashIcon}>🗑</Text>
-          <Text style={s.deleteLabel}>Delete</Text>
-        </Pressable>
-      )}
-    >
-      <View
-        style={[styles.card, s.row]}
-        ref={attachClickGuard}
-      >
-        <Pressable
-          role="checkbox"
-          aria-checked={done}
-          aria-label={"Mark " + task.title + (done ? " not done" : " done")}
-          onPress={onToggle}
-          hitSlop={8}
-          style={[s.checkbox, done && s.checkboxDone]}
-        >
-          {done ? <Text style={s.check}>✓</Text> : null}
-        </Pressable>
-        <Link href={{ pathname: "/task/[id]", params: { id: task.id } }} asChild>
+    <View testID={"swipe-" + task.id}>
+      <SwipeReveal
+        handle={swipeable}
+        onDragStart={dragStarted}
+        onOpen={() => {
+          if (openRow.current && openRow.current !== swipeable.current) openRow.current.close();
+          openRow.current = swipeable.current;
+        }}
+        onClose={closeIfOpen}
+        action={
           <Pressable
-            style={s.body}
-            // Web: a mouse drag on a link starts the browser's native link drag, which cancels the
-            // pointer and stops the swipe. Disabling it lets mouse drags swipe the row.
-            ref={disableNativeLinkDrag}
-            // Keyboard and screen-reader fallback for deleting, with no permanent trash icon.
-            aria-label={task.title + ". Press Delete to delete this task."}
-            // @ts-expect-error onKeyDown is a react-native-web prop; ignored on native.
-            onKeyDown={(e: { key: string; preventDefault: () => void }) => {
-              if (e.key === "Delete" || e.key === "Backspace") {
-                e.preventDefault();
-                onDelete();
-              }
-            }}
-            accessibilityActions={[{ name: "delete", label: "Delete task" }]}
-            onAccessibilityAction={(e) => {
-              if (e.nativeEvent.actionName === "delete") onDelete();
-            }}
+            role="button"
+            aria-label={"Delete " + task.title}
+            testID={"delete-" + task.id}
+            onPress={deleteAndClose}
+            style={s.deleteAction}
           >
-            <Text style={[s.title, done && s.titleDone]}>{task.title}</Text>
-            <View style={s.meta}>
-              <Text style={{ color: colors[task.priority], fontWeight: "600", textTransform: "capitalize" }}>{task.priority}</Text>
-              <Text style={styles.muted}>{task.status.replace("_", " ")}</Text>
-              {task.deadline ? <Text style={styles.muted}>due {task.deadline}</Text> : null}
-            </View>
+            <Feather name="trash-2" size={18} color={colors.danger} />
+            <Text style={s.deleteLabel}>Delete</Text>
           </Pressable>
-        </Link>
-      </View>
-    </ReanimatedSwipeable>
+        }
+      >
+        <View
+          style={[styles.card, s.row, done && s.rowDone]}
+          ref={attachClickGuard}
+        >
+          <Pressable
+            role="checkbox"
+            aria-checked={done}
+            aria-label={"Mark " + task.title + (done ? " not done" : " done")}
+            onPress={onToggle}
+            hitSlop={8}
+            style={[s.checkbox, done && s.checkboxDone]}
+          >
+            {done ? <Feather name="check" size={16} color={colors.onAccent} /> : null}
+          </Pressable>
+          <Link href={{ pathname: "/task/[id]", params: { id: task.id } }} asChild>
+            <Pressable
+              style={s.body}
+              // Web: a mouse drag on a link starts the browser's native link drag, which cancels the
+              // pointer and stops the swipe. Disabling it lets mouse drags swipe the row.
+              ref={disableNativeLinkDrag}
+              // Keyboard and screen-reader fallback for deleting, with no permanent trash icon.
+              aria-label={task.title + ". Press Delete to delete this task."}
+              // @ts-expect-error onKeyDown is a react-native-web prop; ignored on native.
+              onKeyDown={(e: { key: string; preventDefault: () => void }) => {
+                if (e.key === "Delete" || e.key === "Backspace") {
+                  e.preventDefault();
+                  onDelete();
+                }
+              }}
+              accessibilityActions={[{ name: "delete", label: "Delete task" }]}
+              onAccessibilityAction={(e) => {
+                if (e.nativeEvent.actionName === "delete") onDelete();
+              }}
+            >
+              <Text style={[s.title, done && s.titleDone]}>{task.title}</Text>
+              <View style={s.meta}>
+                <PriorityChip priority={task.priority} />
+                <StatusChip status={task.status} />
+                {task.deadline ? <Text style={styles.meta}>due {task.deadline}</Text> : null}
+              </View>
+            </Pressable>
+          </Link>
+        </View>
+      </SwipeReveal>
+    </View>
   );
 }
 
@@ -163,25 +252,26 @@ export function CompletedHeader({ count, expanded, onToggle }: { count: number; 
 }
 
 const s = StyleSheet.create({
-  swipe: { borderRadius: 10 },
-  row: { flexDirection: "row", alignItems: "center" },
+  swipe: { borderRadius: radius.card, overflow: "hidden" },
+  actionSlot: { position: "absolute", top: 0, bottom: 0, right: 0, width: ACTION_WIDTH },
+  row: { flexDirection: "row", alignItems: "center", gap: 12 },
+  rowDone: { opacity: 0.85 },
   checkbox: {
-    width: 24, height: 24, borderRadius: 6, borderWidth: 2, alignItems: "center", justifyContent: "center",
-    borderColor: colors.border, backgroundColor: "#fff",
+    width: 24, height: 24, borderRadius: radius.checkbox, borderWidth: 2, alignItems: "center", justifyContent: "center",
+    borderColor: colors.borderStrong, backgroundColor: "transparent",
   },
-  checkboxDone: { borderColor: colors.primary, backgroundColor: colors.primary },
-  check: { color: "#fff", fontWeight: "700" },
-  body: { flex: 1, gap: 4 },
+  checkboxDone: { borderColor: colors.accent, backgroundColor: colors.accent },
+  body: { flex: 1, gap: 6 },
   title: { fontSize: 16, fontWeight: "600", color: colors.text },
   titleDone: { color: colors.muted, textDecorationLine: "line-through" },
-  meta: { flexDirection: "row", gap: 10, flexWrap: "wrap" },
+  meta: { flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" },
   deleteAction: {
-    width: ACTION_WIDTH, marginLeft: 8, borderRadius: 10, backgroundColor: colors.danger,
-    alignItems: "center", justifyContent: "center", gap: 2,
+    flex: 1, borderRadius: radius.card, backgroundColor: colors.dangerSurface,
+    borderWidth: 1, borderColor: colors.dangerBorderAction,
+    alignItems: "center", justifyContent: "center", gap: 4,
   },
-  trashIcon: { fontSize: 18 },
-  deleteLabel: { color: "#fff", fontWeight: "700", fontSize: 12 },
+  deleteLabel: { color: colors.danger, fontWeight: "700", fontSize: 12 },
   header: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 4, marginTop: 8 },
   headerChevron: { color: colors.muted, fontSize: 14, width: 14 },
-  headerText: { color: colors.muted, fontWeight: "700", fontSize: 14 },
+  headerText: { color: colors.muted, fontWeight: "600", fontSize: 13, letterSpacing: 0.2 },
 });

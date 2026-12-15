@@ -1,9 +1,10 @@
 import { router, Stack } from "expo-router";
 import { useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
-import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import type { SwipeRowHandle } from "../../components/TaskRow";
 import { CompletedHeader, TaskRow } from "../../components/TaskRow";
 import { Banner, Button, ErrorState, Loading, Screen, styles } from "../../components/ui";
+import { colors } from "../../theme";
 import { supabase } from "../../lib/supabase";
 import { groupTasks, listItemKey } from "../../lib/taskList";
 import { useDeleteTask, useTasks, useUpdateTask, type Task } from "../../lib/tasks";
@@ -16,7 +17,7 @@ export default function TaskList() {
   // Collapsed by default, so finished work stays out of the way. Remembered while the screen lives.
   const [completedExpanded, setCompletedExpanded] = useState(false);
   // The swipeable row that is currently open, so opening another closes it.
-  const openRow = useRef<SwipeableMethods | null>(null);
+  const openRow = useRef<SwipeRowHandle | null>(null);
 
   const toggle = (t: Task) => {
     setActionError(null);
@@ -60,7 +61,7 @@ export default function TaskList() {
           data={items}
           keyExtractor={listItemKey}
           contentContainerStyle={{ gap: 8, paddingBottom: 40 }}
-          refreshControl={<RefreshControl refreshing={tasks.isRefetching} onRefresh={() => void tasks.refetch()} />}
+          refreshControl={<RefreshControl refreshing={tasks.isRefetching} onRefresh={() => void tasks.refetch()} tintColor={colors.accent} colors={[colors.accent]} progressBackgroundColor={colors.surfaceRaised} />}
           renderItem={({ item }) =>
             item.kind === "completed-header" ? (
               <CompletedHeader count={item.count} expanded={completedExpanded} onToggle={() => setCompletedExpanded((v) => !v)} />

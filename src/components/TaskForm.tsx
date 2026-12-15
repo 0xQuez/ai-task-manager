@@ -42,7 +42,7 @@ export function TaskForm({ initial, submitLabel, saving, error, onSubmit, footer
       <Field label="Deadline (YYYY-MM-DD, optional)" value={v.deadline} onChangeText={(t) => set("deadline", t)} error={errors.deadline} placeholder="2026-12-18" autoCapitalize="none" />
       <View style={{ gap: 10 }}>
         <Button title={submitLabel} onPress={submit} loading={saving} />
-        {footer}
+        {footer ? <View style={{ marginTop: 6 }}>{footer}</View> : null}
       </View>
     </ScrollView>
   );
