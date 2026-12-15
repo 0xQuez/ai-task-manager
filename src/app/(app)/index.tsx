@@ -61,9 +61,9 @@ function TaskRow({ task, onToggle }: { task: Task; onToggle: () => void }) {
   return (
     <View style={[styles.card, { flexDirection: "row", alignItems: "center" }]}>
       <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: done }}
-        accessibilityLabel={`Mark ${task.title} ${done ? "not done" : "done"}`}
+        role="checkbox"
+        aria-checked={done}
+        aria-label={`Mark ${task.title} ${done ? "not done" : "done"}`}
         onPress={onToggle}
         hitSlop={8}
         style={{

@@ -1,0 +1,125 @@
+# AI Task Manager
+
+A mobile task manager (Expo + TypeScript + Supabase) that can turn free-form text into structured tasks with an LLM. You review and edit every AI draft before anything is saved.
+
+- **Auth:** email sign-up and sign-in, with the session persisted (AsyncStorage on native, localStorage on web) and refreshed automatically.
+- **Tasks:** create, edit, complete, and delete. Each task has a title, description, status (`todo`, `in_progress`, `done`), priority (`low`, `medium`, `high`), and an optional deadline.
+- **AI extraction:** paste text, get drafts, then edit, remove, or add drafts and save them all at once.
+- **Security:** Postgres Row Level Security on every operation. The LLM key lives only in a Supabase Edge Function secret.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph App["Expo app (iOS / Android / web)"]
+    UI["Screens<br/>expo-router"] --> Q["TanStack Query<br/>hooks"]
+    UI --> X["extractTasks()"]
+  end
+  Q -- "supabase-js + user JWT" --> DB[("Postgres<br/>tasks table + RLS")]
+  App -- "email + password" --> AUTH["Supabase Auth"]
+  X -- "POST text, now, timeZone<br/>+ user JWT" --> EF["Edge Function<br/>extract-tasks"]
+  EF -- "verify user" --> AUTH
+  EF -- "JSON mode, key from secret" --> LLM["DeepSeek<br/>deepseek-chat"]
+  EF -- "Zod-validated drafts<br/>(never writes to DB)" --> X
+```
+
+**Extraction flow:** the app sends the text with the current time and the device's time zone. The function checks that the caller is a signed-in user, validates the input, and calls DeepSeek in JSON mode. It then validates the reply with Zod. On an invalid reply it retries once, sending the validation error back to the model. If the reply is still invalid, it returns 422. The drafts go back to the app's review screen. The app inserts the reviewed tasks itself, in one request, as the signed-in user, so RLS applies to every saved row.
+
+## Project layout
+
+```
+src/app/                    expo-router screens
+  (auth)/sign-in, sign-up
+  (app)/index               task list (sorted), complete toggle
+  (app)/task/new, task/[id] create / edit / delete
+  (app)/extract, review     AI extraction and draft review
+src/lib/                    supabase client, auth context, query hooks, error mapping, drafts store
+src/components/             small UI kit + shared TaskForm
+supabase/migrations/        schema, constraints, trigger, RLS policies
+supabase/functions/
+  _shared/extraction.ts     Zod schemas, normalizer, prompt (pure TS, shared by app, function, tests)
+  _shared/handler.ts        request handling: auth, validation, retry, error mapping (testable)
+  extract-tasks/index.ts    Deno wiring: DeepSeek client and Supabase auth check
+tests/                      Jest: schema/normalizer fixtures, handler with mocked LLM
+scripts/rls-test.mjs        two-user RLS check against a live project
+```
+
+## Setup
+
+Prerequisites: Node 20+, a Supabase project, a DeepSeek API key, and the Supabase CLI (`npx supabase`).
+
+```bash
+npm install
+
+# 1. Database: schema, constraints, and RLS
+npx supabase link --project-ref <your-project-ref>
+npx supabase db push
+
+# 2. LLM key, stored server-side only
+npx supabase secrets set DEEPSEEK_API_KEY=sk-...
+
+# 3. Edge Function
+npx supabase functions deploy extract-tasks
+
+# 4. App config (the anon key is public by design; RLS protects the data)
+cp .env.example .env   # fill in EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY
+
+# 5. Run
+npx expo start         # press w for web, or scan the QR code with Expo Go
+```
+
+For the demo, turn off **Authentication → Sign In / Providers → Email → Confirm email** so sign-up signs you straight in. With confirmation on, the app shows "Check your email to confirm your account, then sign in."
+
+## Tests
+
+```bash
+npm test             # Jest: 29 tests for the schema, normalizer, and handler (mocked LLM)
+npm run typecheck    # tsc --noEmit
+npm run test:rls     # live RLS check; needs two existing users, see the header of scripts/rls-test.mjs
+```
+
+The Jest fixtures cover a valid response, broken JSON, JSON wrapped in prose or code fences, an unknown priority, priority synonyms, an impossible date (`2026-02-30`), a non-ISO date ("Friday"), an empty list, extra fields, a missing or blank title, and the 20-draft cap. The handler tests check that valid output passes, that invalid output gets exactly one retry before a 422, that a missing JWT or a non-user JWT (the anon key) gets a 401 without calling the model, that bad input gets a 400, that provider 429 or 5xx becomes 503 and a timeout becomes 504, and that CORS preflight works.
+
+The RLS script signs in two real users. It checks that user B cannot read, update, delete, reassign, or forge user A's tasks, that anonymous clients read nothing, and that the database rejects an invalid priority or a blank title.
+
+## Database design
+
+- `task_status` and `task_priority` are **enums**. Invalid values can't be stored, and `priority` is declared `low, medium, high`, so it sorts correctly.
+- **Check constraints** repeat the app's validation: title 1 to 200 characters (after trimming), description at most 2,000. The client validates with the same Zod rules, so users see friendly errors, and the database is the backstop.
+- `user_id` defaults to `auth.uid()`, so the client never sends it. RLS `with check` stops anyone from inserting or moving a row to another user.
+- The policies use `(select auth.uid())`, which Postgres evaluates once per statement instead of once per row. They are scoped `to authenticated`, and `anon` has no grants.
+- The `updated_at` trigger function pins `search_path = ''`, as the Supabase security advisor requires.
+- An index on `(user_id, status, priority desc, deadline)` matches the list query.
+
+## Error handling and reliability
+
+| Situation | What the user sees |
+|---|---|
+| Loading list, task, extraction, or save | Spinner; buttons disabled while busy (no double inserts; mutations never auto-retry) |
+| Network down | "No connection. Check your internet and try again." with Retry |
+| Session expired or invalid (401) | Signed out locally, sent to sign-in with a message |
+| AI busy (DeepSeek 429/5xx) | 503: "The AI is busy right now…" with Retry |
+| AI slow (> 20 s) | 504: "The AI took too long…" with Retry |
+| AI output invalid twice | 422: "The AI returned something we couldn't understand…" |
+| No tasks in the text | "No tasks found in that text." |
+| Completing a task fails | Optimistic toggle rolls back and shows a banner |
+| Invalid form input | Inline field errors matching the DB constraints |
+
+The app also validates the function's response with the same Zod schema, so it never trusts a network payload.
+
+## Decisions and trade-offs
+
+- **The LLM never writes to the database.** The function returns drafts, and the user saves them. This satisfies "review before saving" and keeps every write under RLS as the user. The trade-off: drafts live in memory only, so closing the app on the review screen loses them.
+- **The key stays server-side.** Anything bundled into a mobile app can be extracted, so the DeepSeek key exists only as an Edge Function secret. The app holds only the public anon key.
+- **Day-level deadlines** (`date`, not `timestamptz`). Tasks like "by Friday" are day-level, and storing a date avoids time zone drift. The app sends `now` and its IANA time zone, so "tomorrow" resolves in the user's zone, not the server's.
+- **Three priority levels.** This keeps the AI mapping reliable. Synonyms such as "urgent" or "highest" normalize to `high`, and anything else is rejected and retried.
+- **One retry on invalid AI output, not more.** One corrective retry fixes most formatting slips. More retries mostly add latency and cost.
+- **Prompt injection.** The system prompt treats the user's text as content, not instructions. The output is schema-validated, and the function has no tools or DB access, so the blast radius is limited to the drafts the user reviews.
+- **Email confirmation is off for the demo**, so sign-up signs you straight in. In production, turn it on. The app already handles the "check your email" case.
+- **No offline mode.** Errors offer Retry, and TanStack Query caches the last list.
+- **DeepSeek** was chosen for cost and its JSON mode. The provider sits behind one `complete()` function and uses the OpenAI-compatible API, so swapping providers is a small change.
+- **Dates are typed as YYYY-MM-DD text fields** rather than a native date picker. That's simple, cross-platform, and validated. A picker is a polish item.
+
+## What I'd do next
+
+A native date picker, offline drafts persisted to AsyncStorage, a per-user rate limit on the extraction function, a Deno integration test against a local Supabase stack, and an end-to-end test (Maestro or Playwright) in CI.

@@ -14,7 +14,7 @@ export function Button({ title, onPress, disabled, loading, variant = "primary",
   return (
     <Pressable
       testID={testID}
-      accessibilityRole="button"
+      role="button"
       onPress={onPress}
       disabled={off}
       style={[styles.button, styles[variant], off && styles.disabled]}
@@ -77,7 +77,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 
 export function Banner({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <View style={styles.banner} accessibilityRole="alert">
+    <View style={styles.banner} role="alert">
       <Text style={[styles.error, { flex: 1 }]}>{message}</Text>
       {onRetry ? <Pressable onPress={onRetry}><Text style={styles.link}>Retry</Text></Pressable> : null}
     </View>

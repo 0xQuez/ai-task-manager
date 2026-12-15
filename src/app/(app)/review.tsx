@@ -44,11 +44,12 @@ export default function Review() {
           <View key={d.key} style={styles.card} testID={`draft-${i}`}>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
               <Text style={styles.label}>Draft {i + 1}</Text>
-              <Pressable onPress={() => removeDraft(d.key)} accessibilityLabel={`Remove draft ${i + 1}`}>
+              <Pressable onPress={() => removeDraft(d.key)} aria-label={`Remove draft ${i + 1}`}>
                 <Text style={styles.error}>Remove</Text>
               </Pressable>
             </View>
-            <Field label="Title" value={d.title} onChangeText={(t) => edit(d.key, { title: t })} error={errors[d.key]} maxLength={200} />
+            {errors[d.key] ? <Text style={styles.error}>{errors[d.key]}</Text> : null}
+            <Field label="Title" value={d.title} onChangeText={(t) => edit(d.key, { title: t })} maxLength={200} />
             <Field label="Description" value={d.description} onChangeText={(t) => edit(d.key, { description: t })} multiline maxLength={2000} />
             <Segmented label="Priority" value={d.priority} options={PRIORITIES} onChange={(p) => edit(d.key, { priority: p })} />
             <Field label="Deadline (YYYY-MM-DD)" value={d.deadline} onChangeText={(t) => edit(d.key, { deadline: t })} autoCapitalize="none" />
