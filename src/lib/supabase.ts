@@ -2,6 +2,7 @@ import "react-native-url-polyfill/auto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient } from "@supabase/supabase-js";
 import { AppState, Platform } from "react-native";
+import type { Database } from "./database.types";
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -11,7 +12,7 @@ if (!url || !anonKey) {
 
 // The anon key is public by design: Row Level Security decides what each user can touch.
 // The LLM key never reaches the app; it lives in the extract-tasks Edge Function.
-export const supabase = createClient(url, anonKey, {
+export const supabase = createClient<Database>(url, anonKey, {
   auth: {
     storage: AsyncStorage, // localStorage on web, AsyncStorage on iOS/Android
     autoRefreshToken: true,
