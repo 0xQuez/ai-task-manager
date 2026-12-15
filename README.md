@@ -1,5 +1,7 @@
 # AI Task Manager
 
+**Live demo:** https://0xquez.github.io/ai-task-manager/ (Expo web build, deployed by GitHub Actions on every push to `main`).
+
 A mobile task manager (Expo + TypeScript + Supabase) that can turn free-form text into structured tasks with an LLM. You review and edit every AI draft before anything is saved.
 
 - **Auth:** email sign-up and sign-in, with the session persisted (AsyncStorage on native, localStorage on web) and refreshed automatically.
