@@ -42,7 +42,7 @@ export default function Capture() {
         placeholder="e.g. Tomorrow I need to review the report and call Peter. Fix the login bug by Friday, it's the top priority."
         style={s.field}
       />
-      <Text style={styles.hint}>Tip: use your keyboard's dictation to speak.</Text>
+      <Text style={styles.hint}>Tip: use your keyboard&apos;s dictation to speak.</Text>
 
       {extract.isError ? <Banner message={extract.error.message} onRetry={done} /> : null}
       {extract.isSuccess && extract.data.length === 0 ? (
