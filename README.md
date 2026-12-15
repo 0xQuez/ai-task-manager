@@ -3,7 +3,9 @@
 A mobile task manager (Expo + TypeScript + Supabase) that can turn free-form text into structured tasks with an LLM. You review and edit every AI draft before anything is saved.
 
 - **Auth:** email sign-up and sign-in, with the session persisted (AsyncStorage on native, localStorage on web) and refreshed automatically.
-- **Tasks:** create, edit, complete, and delete. Each task has a title, description, status (`todo`, `in_progress`, `done`), priority (`low`, `medium`, `high`), and an optional deadline.
+- **Tasks:** create, edit, complete, and delete.
+  - The list keeps active tasks on top and groups done tasks under a collapsible **Completed (N)** header (collapsed by default, hidden when empty). Swipe a row left (touch, or mouse drag on web) to reveal a red Delete button; only one row opens at a time. Keyboard users can focus a row and press Delete, and screen readers get a delete action. Delete on the edit screen still works. Deletes are optimistic and roll back with an error banner if they fail.
+- Each task has a title, description, status (`todo`, `in_progress`, `done`), priority (`low`, `medium`, `high`), and an optional deadline.
 - **Adding tasks:** one **New task** button. A small modal offers **Speak it** or **Type it**, and both open the same capture screen with a large transcript field. Voice streams live speech into the field (and you can edit it by hand); typing is the same screen with the keyboard up. **Done** sends the text to the AI, then you review the extracted tasks, open any of them in the full task form to adjust title, description, status, priority, or deadline, remove the ones you don't want, and **Save all**.
 - **Security:** Postgres Row Level Security on every operation. The LLM key lives only in a Supabase Edge Function secret.
 
@@ -40,8 +42,10 @@ src/app/                    expo-router screens
   (app)/draft/[draftId]     edit one draft in the shared TaskForm
   (app)/task/[id]           edit / complete / delete a saved task (same TaskForm)
 src/lib/                    supabase client, auth, query hooks, error mapping, drafts store,
-                            speech.ts (pure transcript helpers), useSpeechToText.ts (hook)
-src/components/             small UI kit, shared TaskForm, NewTaskSheet modal
+                            speech.ts (pure transcript helpers), useSpeechToText.ts (hook),
+                            taskList.ts (pure grouping of active vs completed tasks)
+src/components/             small UI kit, shared TaskForm, NewTaskSheet modal,
+                            TaskRow (swipe to delete) + CompletedHeader
 supabase/migrations/        schema, constraints, trigger, RLS policies
 supabase/functions/
   _shared/extraction.ts     Zod schemas, normalizer, prompt (pure TS, shared by app, function, tests)
