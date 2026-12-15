@@ -146,7 +146,7 @@ Routes are in `src/app/` (expo-router); everything else lives outside it.
 
 ## 8. README (counts toward code quality)
 
-- Setup steps: Supabase project, `supabase db push`, `supabase secrets set DEEPSEEK_API_KEY`, deploy the function, `.env` from `.env.example`, `npx expo start`.
+- Setup steps: Supabase project, `supabase db push`, `supabase secrets set LLM_API_KEY`, deploy the function, `.env` from `.env.example`, `npx expo start`.
 - A short architecture diagram: app, Supabase Auth and DB with RLS, Edge Function, DeepSeek.
 - **Decisions and trade-offs:** drafts aren't saved until review (lost if the app closes); day-level deadlines instead of times; three priority levels; one retry on invalid AI output, not more; no offline mode; DeepSeek chosen for cost, and swappable.
 
