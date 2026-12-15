@@ -3,6 +3,10 @@ import { View } from "react-native";
 import { DraftsProvider } from "../../lib/drafts";
 import { colors } from "../../theme";
 
+// A cold load or reload straight onto a deep route (task/[id], review, ...) has no history.
+// Seeding the stack with the task list underneath keeps the header back arrow working.
+export const unstable_settings = { initialRouteName: "index" };
+
 export default function AppLayout() {
   return (
     <DraftsProvider>
