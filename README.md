@@ -145,4 +145,16 @@ The app also validates the function's response with the same Zod schema, so it n
 
 ## What I'd do next
 
-A native date picker, 
+Product:
+
+- **Shared lists.** Share a to-do list with someone else, which is the feature I'd most like to add. Under the hood this means a `lists` table plus a `list_members` table (user, list, role), with RLS rewritten from "owner only" to "member of this list", and Supabase Realtime so both people see changes live. It's the biggest change on this list because it reworks the security model, so I'd write the RLS tests for it first.
+- **A native date picker** in place of the typed YYYY-MM-DD field, keeping the same validation underneath.
+- **Keep unsaved drafts.** Drafts live in memory today, so closing the app on the review screen loses them. Saving them to device storage (AsyncStorage) until they're saved or discarded would fix that.
+
+Engineering:
+
+- **Per-user rate limit on `extract-tasks`.** Every call costs money with the LLM provider, so I'd cap requests per user per minute in the function before going to production.
+- **An eval set for extraction.** A fixed set of example inputs with expected tasks, run against the real model whenever the prompt or model changes, so a model swap can be checked against numbers instead of a gut feeling.
+- **Error monitoring** (for example Sentry) in the app and the function, building on the structured logs the function already writes.
+- **Production auth.** Turn email confirmation back on, with a deep link that opens the app after the user confirms.
+- **Store builds.** Ship real iOS and Android builds through EAS (Expo's build service) instead of running in Expo Go.
