@@ -100,10 +100,16 @@ export function parseModelOutput(raw: string | null | undefined): ParseResult {
   if (!raw || raw.trim() === "") return { ok: false, error: "empty response" };
 
   let data: unknown;
+  const json = extractJson(raw);
   try {
-    data = JSON.parse(extractJson(raw));
+    data = JSON.parse(json);
   } catch {
-    return { ok: false, error: "response is not valid JSON" };
+    // Some gateways emit raw newlines/tabs inside JSON strings, which is invalid JSON. Escape them.
+    try {
+      data = JSON.parse(escapeControlCharsInStrings(json));
+    } catch {
+      return { ok: false, error: "response is not valid JSON" };
+    }
   }
   if (Array.isArray(data)) data = { tasks: data };
 
@@ -151,4 +157,22 @@ export function buildSystemPrompt(nowIso: string, timeZone: string): string {
     "Respond with JSON only, exactly in this shape:",
     '{"tasks":[{"title":"string","description":"string or null","priority":"low|medium|high","deadline":"YYYY-MM-DD or null"}]}',
   ].join("\n");
+}
+
+/** Escape literal control characters that appear inside JSON string literals. */
+function escapeControlCharsInStrings(json: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (const ch of json) {
+    if (inString && !escaped && ch.charCodeAt(0) < 0x20) {
+      out += ch === "\n" ? "\\n" : ch === "\r" ? "\\r" : ch === "\t" ? "\\t" : "";
+      continue;
+    }
+    out += ch;
+    if (escaped) escaped = false;
+    else if (ch === "\\" && inString) escaped = true;
+    else if (ch === '"') inString = !inString;
+  }
+  return out;
 }
