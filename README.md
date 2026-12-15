@@ -95,6 +95,7 @@ For the demo, turn off **Authentication → Sign In / Providers → Email → Co
 npm test             # Jest: schema, normalizer, handler (mocked LLM), LLM client config, task grouping
 npm run typecheck    # tsc --noEmit
 npm run test:rls     # live RLS check; needs two existing users, see the header of scripts/rls-test.mjs
+SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=<ref> npm run gen:types   # regenerate src/lib/database.types.ts from the live schema (read-only)
 ```
 
 The Jest fixtures cover a valid response, broken JSON, JSON wrapped in prose or code fences, an unknown priority, priority synonyms, an impossible date (`2026-02-30`), a non-ISO date ("Friday"), an empty list, extra fields, a missing or blank title, and the 20-draft cap. The handler tests check that valid output passes, that invalid output gets exactly one retry before a 422, that a missing JWT or a non-user JWT (the anon key) gets a 401 without calling the model, that bad input gets a 400, that provider 429 or 5xx becomes 503 and a timeout becomes 504, and that CORS preflight works.

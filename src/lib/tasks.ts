@@ -1,19 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Priority, Status, TaskInput } from "../../supabase/functions/_shared/extraction";
 import { toAppError } from "./errors";
+import type { Tables } from "./database.types";
 import { supabase } from "./supabase";
 
-export type Task = {
-  id: string;
-  user_id: string;
-  title: string;
-  description: string | null;
-  status: Status;
-  priority: Priority;
-  deadline: string | null;
-  created_at: string;
-  updated_at: string;
-};
+export type Task = Tables<"tasks">;
 
 export type NewTask = Omit<TaskInput, "status"> & { status?: Status };
 

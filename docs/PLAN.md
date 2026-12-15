@@ -1,5 +1,7 @@
 # AI Task Manager: Build Plan
 
+> **Status: this is the original plan.** The decisions below still hold, but the build diverged in a few places: the LLM sits behind an OpenAI-compatible gateway configured by `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL` (this deployment runs DeepSeek V4.1 Flash through Nous Portal; see the README), and task entry is one capture flow instead of separate create and extract screens. Section 4 is the current file map. For setup, the final design and the trade-offs, read the [README](../README.md); the migration in `supabase/migrations/` is the source of truth for the schema.
+
 Technical assignment for Appodeal (Python team, Gleb Krahotin). Stack required: Expo, TypeScript, Supabase, any LLM.
 Graded on: functionality and reliability, code quality and architecture, database design and security, AI integration and error handling. Visual polish is secondary. Optimize for simple, maintainable, working.
 
@@ -9,8 +11,8 @@ Graded on: functionality and reliability, code quality and architecture, databas
 
 | # | Decision | Why |
 |---|----------|-----|
-| 1 | **DeepSeek** (`deepseek-chat`, OpenAI-compatible API, JSON output mode) | Cheap, good at structured extraction, easy to swap later because the call sits behind one function. |
-| 2 | **The LLM key lives only in a Supabase Edge Function secret** (`supabase secrets set DEEPSEEK_API_KEY=...`). Never in the Expo app, never in an `EXPO_PUBLIC_` variable. | Anything bundled into a mobile app can be pulled out of the installed app. `.gitignore` only keeps it out of GitHub. The app only holds the Supabase URL and anon key, which are public by design because RLS protects the data. |
+| 1 | **DeepSeek through an OpenAI-compatible API in JSON output mode** (planned: `deepseek-chat`; built: DeepSeek V4.1 Flash via Nous Portal, configurable) | Cheap, good at structured extraction, easy to swap because the call sits behind one function and the provider comes from `LLM_*` settings. |
+| 2 | **The LLM key lives only in a Supabase Edge Function secret** (`supabase secrets set LLM_API_KEY=...`). Never in the Expo app, never in an `EXPO_PUBLIC_` variable. | Anything bundled into a mobile app can be pulled out of the installed app. `.gitignore` only keeps it out of GitHub. The app only holds the Supabase URL and anon key, which are public by design because RLS protects the data. |
 | 3 | **The extraction function returns drafts and never writes to the database.** The app shows a review screen, the user edits or removes items, and then the app saves them. | The brief requires review before saving. It also means the LLM never writes data directly, and every saved row goes through RLS as the signed-in user. |
 | 4 | **Every LLM response is validated with Zod before the app sees it.** | "Invalid AI responses" is a graded requirement. The model can return broken JSON, a priority outside the allowed values, "Friday" instead of a date, or nothing at all. |
 | 5 | **The app sends today's date and the user's time zone with each extraction request.** | The model doesn't know what "tomorrow" or "by Friday" means without them. |
@@ -51,7 +53,7 @@ create policy "update own tasks" on public.tasks for update using (auth.uid() = 
 create policy "delete own tasks" on public.tasks for delete using (auth.uid() = user_id);
 ```
 
-The checks in the database repeat the app's validation on purpose. If the app has a bug, bad data still can't get in.
+The SQL above is the plan's sketch. The real migration also trims the title in the check, pins `search_path` on the trigger function, scopes policies `to authenticated`, and revokes access from `anon`. The checks in the database repeat the app's validation on purpose. If the app has a bug, bad data still can't get in.
 
 ---
 
@@ -62,7 +64,7 @@ The checks in the database repeat the app's validation on purpose. If the app ha
 **Steps:**
 1. Verify the JWT (Supabase does this by default). Reject unauthenticated calls with 401.
 2. Validate the input: text must be 1 to 2,000 characters. Otherwise return 400.
-3. Call DeepSeek in JSON mode. The system prompt includes the exact output schema, today's date and weekday in the user's time zone, the allowed priority values, and an instruction to treat the user's text as content, not instructions.
+3. Call the LLM in JSON mode. The system prompt includes the exact output schema, today's date and weekday in the user's time zone, the allowed priority values, and an instruction to treat the user's text as content, not instructions.
 4. Parse and validate with Zod:
    ```ts
    const Draft = z.object({
@@ -74,7 +76,7 @@ The checks in the database repeat the app's validation on purpose. If the app ha
    const Response = z.object({ tasks: z.array(Draft).max(20) });
    ```
 5. If the JSON doesn't parse or fails the schema, **retry once**, sending the validation error back to the model. If it fails again, return 422 with a friendly message.
-6. Apply a timeout of about 20 seconds. Map provider errors: 429 or 5xx from DeepSeek becomes 503 "AI is busy, try again".
+6. Apply a timeout of about 20 seconds. Map provider errors: 429 or 5xx from the provider becomes 503 "AI is busy, try again".
 7. Return `{ tasks: Draft[] }`. Zero tasks is a valid answer, and the app shows "No tasks found in that text."
 
 **Expected result for the example input (on a Tuesday):**
@@ -86,26 +88,24 @@ Put the schema and normalizer in a shared module so they can be unit tested with
 
 ---
 
-## 4. App structure (expo-router)
+## 4. App structure (current file map)
 
-```
-app/
-  (auth)/sign-in.tsx
-  (auth)/sign-up.tsx
-  (app)/index.tsx          task list, sorted
-  (app)/task/new.tsx       manual create
-  (app)/task/[id].tsx      edit, complete, delete
-  (app)/extract.tsx        paste text, then "Extract"
-  (app)/review.tsx         edit drafts, remove drafts, "Save all"
-lib/
-  supabase.ts              client using AsyncStorage, autoRefreshToken, AppState refresh handling
-  auth-context.tsx         session provider, route guard
-  tasks.ts                 TanStack Query hooks: useTasks, useCreateTasks (bulk insert), useUpdateTask, useDeleteTask
-  schemas.ts               shared Zod schemas
-supabase/
-  migrations/
-  functions/extract-tasks/
-```
+Routes are in `src/app/` (expo-router); everything else lives outside it.
+
+- `src/app/(auth)/sign-in.tsx`, `src/app/(auth)/sign-up.tsx`: email and password auth.
+- `src/app/(app)/index.tsx`: task list, sorted, with completed group and swipe to delete.
+- `src/app/(app)/capture.tsx`: type free-form text, then Done runs extraction (replaces the planned `task/new.tsx` and `extract.tsx`).
+- `src/app/(app)/review.tsx`: edit drafts, remove drafts, Save all.
+- `src/app/(app)/draft/[draftId].tsx`: edit one draft in the shared form.
+- `src/app/(app)/task/[id].tsx`: edit, complete, delete a saved task.
+- `src/lib/supabase.ts`: client using AsyncStorage, autoRefreshToken, AppState refresh handling.
+- `src/lib/auth.tsx`: session provider.
+- `src/lib/tasks.ts`: TanStack Query hooks: useTasks, useCreateTasks (bulk insert), useUpdateTask, useDeleteTask.
+- `src/lib/extract.ts`: calls the Edge Function and validates its response.
+- `supabase/functions/_shared/extraction.ts`: the shared Zod schemas (planned as `lib/schemas.ts`), normalizer and prompt.
+- `supabase/functions/_shared/handler.ts`, `supabase/functions/_shared/llm.ts`: request handling and the LLM client.
+- `supabase/functions/extract-tasks/index.ts`: Deno wiring.
+- `supabase/migrations/`: schema, constraints, trigger, RLS policies.
 
 **Sort order on the list:** open tasks first, then priority high to low, then deadline soonest first (no deadline last), then newest first. Done tasks sit at the bottom.
 
