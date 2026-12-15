@@ -97,10 +97,20 @@ export function useUpdateTask() {
   });
 }
 
+/** Deletes are optimistic: the row disappears immediately and comes back if the delete fails. */
 export function useDeleteTask() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => run<null>(supabase.from("tasks").delete().eq("id", id)),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: KEY });
+      const previous = qc.getQueryData<Task[]>(KEY);
+      qc.setQueryData<Task[]>(KEY, (old) => old?.filter((t) => t.id !== id));
+      return { previous };
+    },
+    onError: (_e, _id, ctx) => {
+      if (ctx?.previous) qc.setQueryData(KEY, ctx.previous);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
   });
 }

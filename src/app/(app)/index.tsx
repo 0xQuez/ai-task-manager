@@ -1,24 +1,39 @@
-import { Link, router, Stack } from "expo-router";
-import { useState } from "react";
+import { router, Stack } from "expo-router";
+import { useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { NewTaskSheet } from "../../components/NewTaskSheet";
-import { Banner, Button, colors, ErrorState, Loading, Screen, styles } from "../../components/ui";
+import { CompletedHeader, TaskRow } from "../../components/TaskRow";
+import { Banner, Button, ErrorState, Loading, Screen, styles } from "../../components/ui";
 import { supabase } from "../../lib/supabase";
-import { useTasks, useUpdateTask, type Task } from "../../lib/tasks";
+import { groupTasks, listItemKey } from "../../lib/taskList";
+import { useDeleteTask, useTasks, useUpdateTask, type Task } from "../../lib/tasks";
 
 export default function TaskList() {
   const tasks = useTasks();
   const update = useUpdateTask();
-  const [toggleError, setToggleError] = useState<string | null>(null);
+  const remove = useDeleteTask();
+  const [actionError, setActionError] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Collapsed by default, so finished work stays out of the way. Remembered while the screen lives.
+  const [completedExpanded, setCompletedExpanded] = useState(false);
+  // The swipeable row that is currently open, so opening another closes it.
+  const openRow = useRef<SwipeableMethods | null>(null);
 
   const toggle = (t: Task) => {
-    setToggleError(null);
+    setActionError(null);
     update.mutate(
       { id: t.id, patch: { status: t.status === "done" ? "todo" : "done" } },
-      { onError: (e) => setToggleError(`Couldn't update "${t.title}": ${e.message}`) },
+      { onError: (e) => setActionError('Couldn\'t update "' + t.title + '": ' + e.message) },
     );
   };
+
+  const deleteTask = (t: Task) => {
+    setActionError(null);
+    remove.mutate(t.id, { onError: (e) => setActionError('Couldn\'t delete "' + t.title + '": ' + e.message) });
+  };
+
+  const items = groupTasks(tasks.data ?? [], completedExpanded);
 
   return (
     <Screen>
@@ -40,7 +55,7 @@ export default function TaskList() {
           router.push({ pathname: "/capture", params: { mode } });
         }}
       />
-      {toggleError ? <Banner message={toggleError} /> : null}
+      {actionError ? <Banner message={actionError} /> : null}
       {tasks.isPending ? (
         <Loading label="Loading tasks…" />
       ) : tasks.isError ? (
@@ -52,46 +67,19 @@ export default function TaskList() {
         </View>
       ) : (
         <FlatList
-          data={tasks.data}
-          keyExtractor={(t) => t.id}
+          data={items}
+          keyExtractor={listItemKey}
           contentContainerStyle={{ gap: 8, paddingBottom: 40 }}
           refreshControl={<RefreshControl refreshing={tasks.isRefetching} onRefresh={() => void tasks.refetch()} />}
-          renderItem={({ item }) => <TaskRow task={item} onToggle={() => toggle(item)} />}
+          renderItem={({ item }) =>
+            item.kind === "completed-header" ? (
+              <CompletedHeader count={item.count} expanded={completedExpanded} onToggle={() => setCompletedExpanded((v) => !v)} />
+            ) : (
+              <TaskRow task={item.task} onToggle={() => toggle(item.task)} onDelete={() => deleteTask(item.task)} openRow={openRow} />
+            )
+          }
         />
       )}
     </Screen>
-  );
-}
-
-function TaskRow({ task, onToggle }: { task: Task; onToggle: () => void }) {
-  const done = task.status === "done";
-  return (
-    <View style={[styles.card, { flexDirection: "row", alignItems: "center" }]}>
-      <Pressable
-        role="checkbox"
-        aria-checked={done}
-        aria-label={`Mark ${task.title} ${done ? "not done" : "done"}`}
-        onPress={onToggle}
-        hitSlop={8}
-        style={{
-          width: 24, height: 24, borderRadius: 6, borderWidth: 2, alignItems: "center", justifyContent: "center",
-          borderColor: done ? colors.primary : colors.border, backgroundColor: done ? colors.primary : "#fff",
-        }}
-      >
-        {done ? <Text style={{ color: "#fff", fontWeight: "700" }}>✓</Text> : null}
-      </Pressable>
-      <Link href={{ pathname: "/task/[id]", params: { id: task.id } }} asChild>
-        <Pressable style={{ flex: 1, gap: 4 }}>
-          <Text style={{ fontSize: 16, fontWeight: "600", color: done ? colors.muted : colors.text, textDecorationLine: done ? "line-through" : "none" }}>
-            {task.title}
-          </Text>
-          <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
-            <Text style={{ color: colors[task.priority], fontWeight: "600", textTransform: "capitalize" }}>{task.priority}</Text>
-            <Text style={styles.muted}>{task.status.replace("_", " ")}</Text>
-            {task.deadline ? <Text style={styles.muted}>due {task.deadline}</Text> : null}
-          </View>
-        </Pressable>
-      </Link>
-    </View>
   );
 }
