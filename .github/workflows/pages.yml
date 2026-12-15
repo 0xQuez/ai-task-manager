@@ -28,6 +28,7 @@ jobs:
         run: |
           npx tsc --noEmit
           npx jest
+          npm run test:migrations
       - name: Export static web build
         env:
           # Public by design: the anon key only grants what Row Level Security allows.

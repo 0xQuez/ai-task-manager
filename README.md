@@ -94,6 +94,7 @@ For the demo, turn off **Authentication → Sign In / Providers → Email → Co
 ```bash
 npm test             # Jest: schema, normalizer, handler (mocked LLM), LLM client config, task grouping
 npm run typecheck    # tsc --noEmit
+npm run test:migrations  # applies supabase/migrations in an in-process Postgres (PGlite): grants, RLS, constraints; no project needed
 npm run test:rls     # live RLS check; needs two existing users, see the header of scripts/rls-test.mjs
 SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=<ref> npm run gen:types   # regenerate src/lib/database.types.ts from the live schema (read-only)
 ```
