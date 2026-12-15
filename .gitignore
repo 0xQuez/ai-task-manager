@@ -42,3 +42,6 @@ yarn-error.*
 
 # secrets (EXPO_PUBLIC_ values are public, but keep env files out of git)
 .env
+
+# Supabase CLI local state
+supabase/.temp/
