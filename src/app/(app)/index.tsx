@@ -2,7 +2,6 @@ import { router, Stack } from "expo-router";
 import { useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import { NewTaskSheet } from "../../components/NewTaskSheet";
 import { CompletedHeader, TaskRow } from "../../components/TaskRow";
 import { Banner, Button, ErrorState, Loading, Screen, styles } from "../../components/ui";
 import { supabase } from "../../lib/supabase";
@@ -14,7 +13,6 @@ export default function TaskList() {
   const update = useUpdateTask();
   const remove = useDeleteTask();
   const [actionError, setActionError] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
   // Collapsed by default, so finished work stays out of the way. Remembered while the screen lives.
   const [completedExpanded, setCompletedExpanded] = useState(false);
   // The swipeable row that is currently open, so opening another closes it.
@@ -46,15 +44,7 @@ export default function TaskList() {
           ),
         }}
       />
-      <Button testID="new-task" title="New task" onPress={() => setSheetOpen(true)} />
-      <NewTaskSheet
-        visible={sheetOpen}
-        onCancel={() => setSheetOpen(false)}
-        onChoose={(mode) => {
-          setSheetOpen(false);
-          router.push({ pathname: "/capture", params: { mode } });
-        }}
-      />
+      <Button testID="new-task" title="New task" onPress={() => router.push("/capture")} />
       {actionError ? <Banner message={actionError} /> : null}
       {tasks.isPending ? (
         <Loading label="Loading tasks…" />
@@ -63,7 +53,7 @@ export default function TaskList() {
       ) : tasks.data.length === 0 ? (
         <View style={styles.center}>
           <Text style={{ fontSize: 18, fontWeight: "600" }}>No tasks yet</Text>
-          <Text style={[styles.muted, { textAlign: "center" }]}>Tap New task, then speak or type what you need to do. AI turns it into tasks you can review.</Text>
+          <Text style={[styles.muted, { textAlign: "center" }]}>Tap New task, then type what you need to do. AI turns it into tasks you can review.</Text>
         </View>
       ) : (
         <FlatList
