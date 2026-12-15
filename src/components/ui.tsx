@@ -102,6 +102,7 @@ export const styles = StyleSheet.create({
   input: { backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, fontSize: 16, color: colors.text },
   error: { color: colors.danger },
   muted: { color: colors.muted },
+  hint: { color: colors.muted, fontSize: 13, marginTop: -4 },
   link: { color: colors.primary, fontWeight: "600" },
   title: { fontSize: 24, fontWeight: "700", color: colors.text },
   segment: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
