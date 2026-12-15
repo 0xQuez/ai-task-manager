@@ -44,8 +44,8 @@ function SwipeReveal({ children, action, handle, onDragStart, onOpen, onClose }:
 
   const settle = useCallback((toOpen: boolean) => {
     "worklet";
-    open.value = toOpen;
-    progress.value = withSpring(toOpen ? 1 : 0, { overshootClamping: true, damping: 20, stiffness: 200 });
+    open.set(toOpen);
+    progress.set(withSpring(toOpen ? 1 : 0, { overshootClamping: true, damping: 20, stiffness: 200 }));
   }, [open, progress]);
 
   useImperativeHandle(handle, () => ({
@@ -65,7 +65,7 @@ function SwipeReveal({ children, action, handle, onDragStart, onOpen, onClose }:
     onUpdate: (e) => {
       "worklet";
       const next = start.value - e.translationX / REVEAL;
-      progress.value = Math.min(1, Math.max(0, next));
+      progress.set(Math.min(1, Math.max(0, next)));
     },
     onDeactivate: (e) => {
       "worklet";
@@ -111,13 +111,13 @@ function SwipeReveal({ children, action, handle, onDragStart, onOpen, onClose }:
 
 /**
  * One task row: checkbox to complete, tap to edit, swipe left to reveal Delete.
- * openRow is shared by all rows so only one can be open at a time.
+ * openRowRef is shared by all rows so only one can be open at a time.
  */
-export function TaskRow({ task, onToggle, onDelete, openRow }: {
+export function TaskRow({ task, onToggle, onDelete, openRowRef }: {
   task: Task;
   onToggle: () => void;
   onDelete: () => void;
-  openRow: RefObject<SwipeRowHandle | null>;
+  openRowRef: RefObject<SwipeRowHandle | null>;
 }) {
   const done = task.status === "done";
   const swipeable = useRef<SwipeRowHandle>(null);
@@ -145,7 +145,7 @@ export function TaskRow({ task, onToggle, onDelete, openRow }: {
   };
 
   const closeIfOpen = () => {
-    if (openRow.current === swipeable.current) openRow.current = null;
+    if (openRowRef.current === swipeable.current) openRowRef.current = null;
   };
 
   const deleteAndClose = () => {
@@ -158,10 +158,10 @@ export function TaskRow({ task, onToggle, onDelete, openRow }: {
   useEffect(() => {
     const self = swipeable.current;
     return () => {
-      if (openRow.current === self) openRow.current = null;
+      if (openRowRef.current === self) openRowRef.current = null;
       if (guardNode.current && guardRef.current) guardNode.current.removeEventListener("click", guardRef.current, true);
     };
-  }, [openRow]);
+  }, [openRowRef]);
 
   return (
     <View testID={"swipe-" + task.id}>
@@ -169,8 +169,8 @@ export function TaskRow({ task, onToggle, onDelete, openRow }: {
         handle={swipeable}
         onDragStart={dragStarted}
         onOpen={() => {
-          if (openRow.current && openRow.current !== swipeable.current) openRow.current.close();
-          openRow.current = swipeable.current;
+          if (openRowRef.current && openRowRef.current !== swipeable.current) openRowRef.current.close();
+          openRowRef.current = swipeable.current;
         }}
         onClose={closeIfOpen}
         action={

@@ -77,7 +77,6 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
       { role: "system", content: buildSystemPrompt(now, timeZone) },
       { role: "user", content: text },
     ];
-    let lastError = "";
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       let raw: string;
       try {
@@ -90,7 +89,6 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
         log("extract_ok", { userId, attempt, count: parsed.tasks.length });
         return json(200, { tasks: parsed.tasks });
       }
-      lastError = parsed.error;
       log("extract_invalid", { userId, attempt, error: parsed.error });
       messages.push(
         { role: "assistant", content: raw },
