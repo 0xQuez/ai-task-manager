@@ -1,7 +1,8 @@
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
-import type { Task } from "../src/lib/tasks";
+import { deleteTaskOptions, updateTaskOptions, type Task } from "../src/lib/tasks";
 
 // The Supabase client pulls in react-native; replace it with a controllable query builder.
+// ts-jest hoists jest.mock above the imports, so tasks.ts receives the stub.
 let outcome: { data: unknown; error: unknown } = { data: null, error: null };
 let gate: Promise<void> = Promise.resolve();
 const builder: Record<string, unknown> = {};
@@ -10,8 +11,6 @@ builder.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknow
   gate.then(() => outcome).then(resolve, reject);
 jest.mock("../src/lib/supabase", () => ({ supabase: { from: () => builder, auth: { signOut: jest.fn() } } }));
 
-// Imported after jest.mock is registered (ts-jest hoists jest.mock above imports).
-import { deleteTaskOptions, updateTaskOptions } from "../src/lib/tasks";
 
 const task = (id: string, over: Partial<Task> = {}): Task => ({
   id, user_id: "u", title: "Task " + id, description: null, status: "todo", priority: "medium",
