@@ -13,7 +13,7 @@ function request(opts: { auth?: string | null; body?: unknown; method?: string }
   });
 }
 
-function setup(replies: Array<string | Error>, userId: string | null = "user-1") {
+function setup(replies: (string | Error)[], userId: string | null = "user-1") {
   const complete = jest.fn<Promise<string>, Parameters<Deps["complete"]>>();
   for (const r of replies) {
     if (r instanceof Error) complete.mockRejectedValueOnce(r);

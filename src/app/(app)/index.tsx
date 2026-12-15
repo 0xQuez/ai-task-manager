@@ -17,7 +17,7 @@ export default function TaskList() {
   // Collapsed by default, so finished work stays out of the way. Remembered while the screen lives.
   const [completedExpanded, setCompletedExpanded] = useState(false);
   // The swipeable row that is currently open, so opening another closes it.
-  const openRow = useRef<SwipeRowHandle | null>(null);
+  const openRowRef = useRef<SwipeRowHandle | null>(null);
 
   const toggle = (t: Task) => {
     setActionError(null);
@@ -66,7 +66,7 @@ export default function TaskList() {
             item.kind === "completed-header" ? (
               <CompletedHeader count={item.count} expanded={completedExpanded} onToggle={() => setCompletedExpanded((v) => !v)} />
             ) : (
-              <TaskRow task={item.task} onToggle={() => toggle(item.task)} onDelete={() => deleteTask(item.task)} openRow={openRow} />
+              <TaskRow task={item.task} onToggle={() => toggle(item.task)} onDelete={() => deleteTask(item.task)} openRowRef={openRowRef} />
             )
           }
         />
