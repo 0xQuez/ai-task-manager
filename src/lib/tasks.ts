@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationOptions } from "@tanstack/react-query";
 import type { Priority, Status, TaskInput } from "../../supabase/functions/_shared/extraction";
 import { toAppError } from "./errors";
 import type { Tables } from "./database.types";
@@ -67,41 +67,48 @@ export function useCreateTasks() {
 
 type Patch = Partial<Pick<Task, "title" | "description" | "status" | "priority" | "deadline">>;
 
-/** Updates are optimistic: the list changes immediately and rolls back if the save fails. */
+/**
+ * Updates are optimistic: the list changes immediately and rolls back if the save fails.
+ * Options live outside the hook so the optimistic and rollback paths can be tested without React.
+ */
+type Snapshot = { previous: Task[] | undefined };
+
+export const updateTaskOptions = (qc: QueryClient): UseMutationOptions<Task, Error, { id: string; patch: Patch }, Snapshot> => ({
+  mutationFn: ({ id, patch }) =>
+    run<Task>(supabase.from("tasks").update(patch).eq("id", id).select().single()),
+  onMutate: async ({ id, patch }) => {
+    await qc.cancelQueries({ queryKey: KEY });
+    const previous = qc.getQueryData<Task[]>(KEY);
+    qc.setQueryData<Task[]>(KEY, (old) =>
+      old?.map((t) => (t.id === id ? { ...t, ...patch } : t)).sort(compareTasks),
+    );
+    return { previous };
+  },
+  onError: (_e, _v, ctx) => {
+    if (ctx?.previous) qc.setQueryData(KEY, ctx.previous);
+  },
+  onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
+});
+
 export function useUpdateTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: Patch }) =>
-      run<Task>(supabase.from("tasks").update(patch).eq("id", id).select().single()),
-    onMutate: async ({ id, patch }) => {
-      await qc.cancelQueries({ queryKey: KEY });
-      const previous = qc.getQueryData<Task[]>(KEY);
-      qc.setQueryData<Task[]>(KEY, (old) =>
-        old?.map((t) => (t.id === id ? { ...t, ...patch } : t)).sort(compareTasks),
-      );
-      return { previous };
-    },
-    onError: (_e, _v, ctx) => {
-      if (ctx?.previous) qc.setQueryData(KEY, ctx.previous);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
-  });
+  return useMutation(updateTaskOptions(useQueryClient()));
 }
 
 /** Deletes are optimistic: the row disappears immediately and comes back if the delete fails. */
+export const deleteTaskOptions = (qc: QueryClient): UseMutationOptions<null, Error, string, Snapshot> => ({
+  mutationFn: (id) => run<null>(supabase.from("tasks").delete().eq("id", id)),
+  onMutate: async (id) => {
+    await qc.cancelQueries({ queryKey: KEY });
+    const previous = qc.getQueryData<Task[]>(KEY);
+    qc.setQueryData<Task[]>(KEY, (old) => old?.filter((t) => t.id !== id));
+    return { previous };
+  },
+  onError: (_e, _id, ctx) => {
+    if (ctx?.previous) qc.setQueryData(KEY, ctx.previous);
+  },
+  onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
+});
+
 export function useDeleteTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => run<null>(supabase.from("tasks").delete().eq("id", id)),
-    onMutate: async (id) => {
-      await qc.cancelQueries({ queryKey: KEY });
-      const previous = qc.getQueryData<Task[]>(KEY);
-      qc.setQueryData<Task[]>(KEY, (old) => old?.filter((t) => t.id !== id));
-      return { previous };
-    },
-    onError: (_e, _id, ctx) => {
-      if (ctx?.previous) qc.setQueryData(KEY, ctx.previous);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
-  });
+  return useMutation(deleteTaskOptions(useQueryClient()));
 }
