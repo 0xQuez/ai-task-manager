@@ -6,10 +6,10 @@ export default function AppLayout() {
     <DraftsProvider>
       <Stack>
         <Stack.Screen name="index" options={{ title: "Tasks" }} />
-        <Stack.Screen name="task/new" options={{ title: "New task" }} />
+        <Stack.Screen name="capture" options={{ title: "New task" }} />
+        <Stack.Screen name="review" options={{ title: "Review tasks" }} />
+        <Stack.Screen name="draft/[draftId]" options={{ title: "Edit draft" }} />
         <Stack.Screen name="task/[id]" options={{ title: "Edit task" }} />
-        <Stack.Screen name="extract" options={{ title: "Extract with AI" }} />
-        <Stack.Screen name="review" options={{ title: "Review drafts" }} />
       </Stack>
     </DraftsProvider>
   );

@@ -1,6 +1,7 @@
 import { Link, router, Stack } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { NewTaskSheet } from "../../components/NewTaskSheet";
 import { Banner, Button, colors, ErrorState, Loading, Screen, styles } from "../../components/ui";
 import { supabase } from "../../lib/supabase";
 import { useTasks, useUpdateTask, type Task } from "../../lib/tasks";
@@ -9,6 +10,7 @@ export default function TaskList() {
   const tasks = useTasks();
   const update = useUpdateTask();
   const [toggleError, setToggleError] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const toggle = (t: Task) => {
     setToggleError(null);
@@ -29,10 +31,15 @@ export default function TaskList() {
           ),
         }}
       />
-      <View style={{ flexDirection: "row", gap: 10 }}>
-        <View style={{ flex: 1 }}><Button title="✨ Extract with AI" onPress={() => router.push("/extract")} /></View>
-        <View style={{ flex: 1 }}><Button title="+ New task" variant="secondary" onPress={() => router.push("/task/new")} /></View>
-      </View>
+      <Button testID="new-task" title="New task" onPress={() => setSheetOpen(true)} />
+      <NewTaskSheet
+        visible={sheetOpen}
+        onCancel={() => setSheetOpen(false)}
+        onChoose={(mode) => {
+          setSheetOpen(false);
+          router.push({ pathname: "/capture", params: { mode } });
+        }}
+      />
       {toggleError ? <Banner message={toggleError} /> : null}
       {tasks.isPending ? (
         <Loading label="Loading tasks…" />
@@ -41,7 +48,7 @@ export default function TaskList() {
       ) : tasks.data.length === 0 ? (
         <View style={styles.center}>
           <Text style={{ fontSize: 18, fontWeight: "600" }}>No tasks yet</Text>
-          <Text style={[styles.muted, { textAlign: "center" }]}>Add one, or paste some notes and let AI pull out the tasks.</Text>
+          <Text style={[styles.muted, { textAlign: "center" }]}>Tap New task, then speak or type what you need to do. AI turns it into tasks you can review.</Text>
         </View>
       ) : (
         <FlatList

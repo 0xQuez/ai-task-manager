@@ -65,7 +65,7 @@ export function useTask(id: string) {
   });
 }
 
-/** Insert one or many tasks in a single request (used by manual create and by "Save all"). */
+/** Insert one or many tasks in a single request (used by "Save all" on the review screen). */
 export function useCreateTasks() {
   const qc = useQueryClient();
   return useMutation({

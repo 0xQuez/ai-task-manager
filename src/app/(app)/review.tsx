@@ -1,62 +1,58 @@
 import { router } from "expo-router";
-import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { PRIORITIES, TaskInputSchema, type TaskInput } from "../../../supabase/functions/_shared/extraction";
-import { Banner, Button, Field, Screen, Segmented, styles } from "../../components/ui";
-import { blankDraft, useDrafts, type EditableDraft } from "../../lib/drafts";
+import { Banner, Button, colors, Screen, styles } from "../../components/ui";
+import { useDrafts } from "../../lib/drafts";
 import { useCreateTasks } from "../../lib/tasks";
 
+/** Extracted drafts, reviewed before anything is saved. Tap a draft to edit it in the full task form. */
 export default function Review() {
-  const { drafts, setDrafts } = useDrafts();
+  const { drafts, setDrafts, removeDraft } = useDrafts();
   const create = useCreateTasks();
-  const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const edit = (key: string, patch: Partial<EditableDraft>) =>
-    setDrafts(drafts.map((d) => (d.key === key ? { ...d, ...patch } : d)));
-  const removeDraft = (key: string) => setDrafts(drafts.filter((d) => d.key !== key));
-
-  const saveAll = () => {
-    const valid: TaskInput[] = [];
-    const nextErrors: Record<string, string> = {};
-    for (const d of drafts) {
-      const parsed = TaskInputSchema.safeParse({ ...d, status: "todo" });
-      if (parsed.success) valid.push(parsed.data);
-      else nextErrors[d.key] = parsed.error.issues[0].message;
-    }
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length || valid.length === 0) return;
-    create.mutate(valid, {
+  const saveAll = () =>
+    create.mutate(drafts.map(({ key: _key, ...task }) => task), {
       onSuccess: () => {
         setDrafts([]);
         router.dismissTo("/");
       },
     });
-  };
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 40 }}>
+      <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 40 }}>
         <Text style={styles.muted}>
-          {drafts.length ? `Review ${drafts.length} draft${drafts.length === 1 ? "" : "s"}. Nothing is saved until you tap Save.` : "No drafts left."}
+          {drafts.length
+            ? `${drafts.length} task${drafts.length === 1 ? "" : "s"} found. Tap one to edit it. Nothing is saved until you tap Save all.`
+            : "No drafts to review."}
         </Text>
         {create.isError ? <Banner message={create.error.message} onRetry={saveAll} /> : null}
+
         {drafts.map((d, i) => (
-          <View key={d.key} style={styles.card} testID={`draft-${i}`}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={styles.label}>Draft {i + 1}</Text>
-              <Pressable onPress={() => removeDraft(d.key)} aria-label={`Remove draft ${i + 1}`}>
-                <Text style={styles.error}>Remove</Text>
-              </Pressable>
-            </View>
-            {errors[d.key] ? <Text style={styles.error}>{errors[d.key]}</Text> : null}
-            <Field label="Title" value={d.title} onChangeText={(t) => edit(d.key, { title: t })} maxLength={200} />
-            <Field label="Description" value={d.description} onChangeText={(t) => edit(d.key, { description: t })} multiline maxLength={2000} />
-            <Segmented label="Priority" value={d.priority} options={PRIORITIES} onChange={(p) => edit(d.key, { priority: p })} />
-            <Field label="Deadline (YYYY-MM-DD)" value={d.deadline} onChangeText={(t) => edit(d.key, { deadline: t })} autoCapitalize="none" />
+          <View key={d.key} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 12 }]} testID={`draft-${i}`}>
+            <Pressable
+              style={{ flex: 1, gap: 4 }}
+              role="button"
+              aria-label={`Edit draft: ${d.title}`}
+              onPress={() => router.push({ pathname: "/draft/[draftId]", params: { draftId: d.key } })}
+            >
+              <Text style={{ fontSize: 16, fontWeight: "600", color: colors.text }}>{d.title}</Text>
+              <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
+                <Text style={{ color: colors[d.priority], fontWeight: "600", textTransform: "capitalize" }}>{d.priority}</Text>
+                <Text style={styles.muted}>{d.deadline ? `due ${d.deadline}` : "no deadline"}</Text>
+              </View>
+              {d.description ? <Text style={styles.muted} numberOfLines={2}>{d.description}</Text> : null}
+            </Pressable>
+            <Pressable role="button" aria-label={`Remove draft: ${d.title}`} onPress={() => removeDraft(d.key)} disabled={create.isPending} hitSlop={8}>
+              <Text style={styles.error}>Remove</Text>
+            </Pressable>
           </View>
         ))}
-        <Button title="+ Add another" variant="secondary" onPress={() => setDrafts([...drafts, blankDraft()])} />
-        <Button title={`Save ${drafts.length ? "all " + drafts.length : ""}`} onPress={saveAll} loading={create.isPending} disabled={!drafts.length} />
+
+        {drafts.length ? (
+          <Button testID="save-all" title={`Save all (${drafts.length})`} onPress={saveAll} loading={create.isPending} />
+        ) : (
+          <Button title="Back to tasks" variant="secondary" onPress={() => router.dismissTo("/")} />
+        )}
       </ScrollView>
     </Screen>
   );

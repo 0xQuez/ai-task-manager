@@ -1,24 +1,41 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
-import type { Draft } from "../../supabase/functions/_shared/extraction";
+import { createContext, useContext, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import type { Draft, TaskInput } from "../../supabase/functions/_shared/extraction";
 
-/** A draft being reviewed; key is a stable React key. Kept in memory only, by design. */
-export type EditableDraft = { key: string; title: string; description: string; priority: Draft["priority"]; deadline: string };
+/** An extracted task awaiting review. key is a stable id for routing and React lists. */
+export type ReviewDraft = TaskInput & { key: string };
 
 let next = 0;
-export const toEditable = (d: Draft): EditableDraft => ({
+export const toReviewDraft = (d: Draft): ReviewDraft => ({
   key: String(next++),
   title: d.title,
-  description: d.description ?? "",
+  description: d.description,
   priority: d.priority,
-  deadline: d.deadline ?? "",
+  status: "todo",
+  deadline: d.deadline,
 });
-export const blankDraft = (): EditableDraft => ({ key: String(next++), title: "", description: "", priority: "medium", deadline: "" });
 
-type Ctx = { drafts: EditableDraft[]; setDrafts: (d: EditableDraft[]) => void };
-const DraftsContext = createContext<Ctx>({ drafts: [], setDrafts: () => {} });
+type Ctx = {
+  drafts: ReviewDraft[];
+  setDrafts: Dispatch<SetStateAction<ReviewDraft[]>>;
+  updateDraft: (key: string, values: TaskInput) => void;
+  removeDraft: (key: string) => void;
+};
+const DraftsContext = createContext<Ctx | null>(null);
 
+/** Drafts live in memory only, by design: they are not saved until the user taps Save all. */
 export function DraftsProvider({ children }: { children: ReactNode }) {
-  const [drafts, setDrafts] = useState<EditableDraft[]>([]);
-  return <DraftsContext.Provider value={{ drafts, setDrafts }}>{children}</DraftsContext.Provider>;
+  const [drafts, setDrafts] = useState<ReviewDraft[]>([]);
+  const value: Ctx = {
+    drafts,
+    setDrafts,
+    updateDraft: (key, values) => setDrafts((all) => all.map((d) => (d.key === key ? { ...values, key } : d))),
+    removeDraft: (key) => setDrafts((all) => all.filter((d) => d.key !== key)),
+  };
+  return <DraftsContext.Provider value={value}>{children}</DraftsContext.Provider>;
 }
-export const useDrafts = () => useContext(DraftsContext);
+
+export function useDrafts(): Ctx {
+  const ctx = useContext(DraftsContext);
+  if (!ctx) throw new Error("useDrafts must be used inside DraftsProvider");
+  return ctx;
+}
