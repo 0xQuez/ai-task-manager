@@ -1,0 +1,23 @@
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "17 12 */3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the REST API
+        env:
+          SUPABASE_URL: https://frosdhqlastfzfmxvqrf.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_woaWQYbW80HR032OQYsvdg_MEkDtcVR
+        run: |
+          curl -sS -o /dev/null \
+            "$SUPABASE_URL/rest/v1/tasks?select=id&limit=1" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY"
