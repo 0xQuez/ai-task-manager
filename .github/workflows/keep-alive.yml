@@ -2,7 +2,6 @@ name: Keep Supabase awake
 
 on:
   schedule:
-    # Free projects pause after about a week of low database activity.
     - cron: "17 12 */3 * *"
   workflow_dispatch:
 
@@ -13,22 +12,12 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Read one row through the REST API
+      - name: Ping the REST API
         env:
-          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: https://frosdhqlastfzfmxvqrf.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_woaWQYbW80HR032OQYsvdg_MEkDtcVR
         run: |
-          test -n "$SUPABASE_URL"
-          test -n "$SUPABASE_ANON_KEY"
-          # Anon has no SELECT on tasks, so Postgres answers 401. That query still counts as activity.
-          code=$(curl -sS -o /tmp/supabase-ping.json -w "%{http_code}" \
-            "${SUPABASE_URL%/}/rest/v1/tasks?select=id&limit=1" \
-            -H "apikey: ${SUPABASE_ANON_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
-          echo "HTTP $code"
-          cat /tmp/supabase-ping.json
-          echo
-          case "$code" in
-            200|401|403) exit 0 ;;
-            *) echo "Unexpected status $code"; exit 1 ;;
-          esac
+          curl -sS -o /dev/null \
+            "$SUPABASE_URL/rest/v1/tasks?select=id&limit=1" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY"
